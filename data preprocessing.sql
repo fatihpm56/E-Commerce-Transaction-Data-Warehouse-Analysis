@@ -1,20 +1,23 @@
+CREATE SCHEMA IF NOT EXISTS stg;
+CREATE SCHEMA IF NOT EXISTS dwh;
+
 select *
-from ecommerce_transaction
+from ecommerce_transaction;
 
 -- Melihat data type
 select 
 	column_name,
     data_type
 from information_schema.columns
-where table_name='ecommerce_transaction'
+where table_schema = 'public' and table_name = 'ecommerce_transaction';
 
 -- Membuat table baru berisikan raw data pada staging
 create table stg.stg_raw_ecommerce_transaction as 
 select *
-from public.ecommerce_transaction
+from public.ecommerce_transaction;
 
 select *
-from stg.stg_raw_ecommerce_transaction
+from stg.stg_raw_ecommerce_transaction;
 --where transaction_status = 'Successful'
 
 -- Transform
@@ -40,7 +43,7 @@ select
     product_price,
     quantity,
     total_price
-from stg.stg_raw_ecommerce_transaction
+from stg.stg_raw_ecommerce_transaction;
 
 create table dwh.dim_user as
 select distinct
@@ -51,7 +54,7 @@ select distinct
     user_gender,
     user_age,
     user_city
-from stg.stg_ecommerce_transaction
+from stg.stg_ecommerce_transaction;
  
 create table dwh.dim_store as
 select distinct
@@ -59,7 +62,7 @@ select distinct
     store_name,
     store_phone,
     store_city
-from stg.stg_ecommerce_transaction
+from stg.stg_ecommerce_transaction;
  
 create table dwh.dim_product as
 select distinct
@@ -67,7 +70,7 @@ select distinct
     product_name,
     product_category,
     product_price
-from stg.stg_ecommerce_transaction
+from stg.stg_ecommerce_transaction;
 
 create table dwh.fact_table as
 select 
@@ -78,7 +81,7 @@ select
 	product_id,
 	quantity,
 	total_price
-from stg.stg_ecommerce_transaction
+from stg.stg_ecommerce_transaction;
 
 -- Menampilkan avg transaksi harian
 select 
@@ -86,7 +89,7 @@ select
 	round(avg(total_price)::numeric, 2) avg_transaction
 from dwh.fact_table
 group by 1
-order by 1
+order by 1;
 
 -- Menampilkan tren harian total transaksi user
 select 
@@ -94,7 +97,7 @@ select
 	round(sum(total_price)::numeric, 2) total_sales
 from dwh.fact_table
 group by 1
-order by 1
+order by 1;
 
 -- Menampilkan user yang melakukan transaksi paling banyak
 select 
@@ -102,4 +105,4 @@ select
 	count(*) total_transaction
 from dwh.fact_table
 group by 1
-order by 2 desc
+order by 2 desc;

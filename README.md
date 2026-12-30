@@ -81,85 +81,45 @@ All steps are in [`data preprocessing.sql`]
 | Step | Description |
 |---|---|
 | 1. Raw staging | Copy the source data into `stg.stg_raw_ecommerce_transaction` so the original data stays untouched. |
-| 2. Transformation | `transaction_time` is converted from timestamp to date (`date()`), and `user_email`, `user_gender`, `user_city`, `store_city`, and `product_category` are standardized to lowercase (`lower()`). The result is stored in `stg.stg_ecommerce_transaction`. |
+| 2. Transformation | `transaction_time` is converted to a date in Asia/Jakarta time, and `user_email`, `user_gender`, `user_city`, `store_city`, and `product_category` are standardized to lowercase (`lower()`). The result is stored in `stg.stg_ecommerce_transaction`. |
 | 3. Dimension tables | `dim_user`, `dim_store`, and `dim_product` are created with `SELECT DISTINCT` to remove duplicates. |
-| 4. Fact table | `fact_table` holds the foreign keys and transaction measures: `quantity` and `total_price`. |
+| 4. Fact table | `fact_table` holds the foreign keys and transaction measures: `quantity` and `total_price`, plus `transaction_status`. Primary and foreign keys are defined. |
 
 ### 3.3 Analysis and Insights
 
-#### Insight 1: Average Daily Transaction
+Only transactions with `transaction_status = 'Successful'` are analyzed: **676 of 2,000** rows (663 Pending, 661 Canceled). Dates use Asia/Jakarta time.
 
-```sql
-select
-    transaction_time,
-    round(avg(total_price)::numeric, 2) avg_transaction
-from dwh.fact_table
-group by 1
-order by 1;
-```
+#### Insight 1: Average Transaction Value
 
-- The **lowest** average daily transaction is **1,165,206.48** on **February 16, 2025**.
-- The **highest** average daily transaction is **2,676,215** on **March 28, 2025**.
+- Successful sales total **1,110,706,830** across 87 days with at least one successful transaction.
+- The daily average ranges from **631,243.85** (January 28, 2025; 5 transactions) to **4,249,460.50** (March 28, 2025; 1 transaction).
 
-#### Insight 2: Daily Trend of Total Transactions
+#### Insight 2: Daily Sales Trend
 
-```sql
-select
-    transaction_time,
-    round(sum(total_price)::numeric, 2) total_sales
-from dwh.fact_table
-group by 1
-order by 1;
-```
+- The **highest** daily total was **29,293,831** on **March 7, 2025** (13 transactions).
+- The **lowest** daily total was **2,771,620** on **March 15, 2025** (3 transactions).
+- Daily counts are small, so single transactions can move the daily figures a lot.
 
-- The **highest** daily total occurred on **February 7, 2025**, at **141,190,000**.
-- The **lowest** daily total occurred on **March 28, 2025**, at **21,409,700**.
-- There is considerable fluctuation over the period, so the underlying causes should be evaluated.
+#### Insight 3: Customers with the Most Transactions
 
-> **Interpretation note:** March 28, 2025 has the highest average transaction value and the lowest total at the same time. This combination suggests very few transactions on that day, and the data for that day may be incomplete (it is the last day in the dataset). Check the daily transaction count before concluding there was a performance drop.
-
-#### Insight 3: Customer with the Most Transactions
-
-```sql
-select
-    user_id,
-    count(*) total_transaction
-from dwh.fact_table
-group by 1
-order by 2 desc;
-```
-
-- The customer with the most transactions is **`user_id = 45`**, with **72 transactions**.
+- **`user_id = 22` and `user_id = 63`** are tied with **14 successful transactions** each, followed by `user_id = 70` with 13.
 
 ---
 
 ## 4. Recommendations and Actionable Insights
 
-1. **Investigate the spike and the drops.**
-   Find out what happened on February 7, 2025 (the peak) and on low-total days: promotions, events, campaigns, or technical issues. Successful patterns can be replicated, and causes of drops can be fixed.
-
-2. **Validate completeness of the last day's data.**
-   Add a daily transaction count metric (`count(*)`) and confirm that March 28, 2025 is complete before using it for decisions.
-
-3. **Manage high-value customers (`user_id = 45`).**
-   The most frequent customer is a good candidate for a loyalty program, exclusive offers, or early access to improve retention. Further analysis can look at their city, favorite product categories, and stores.
-
-4. **Use average transaction value to shape promotions.**
-   Days with low average transaction value (such as February 16, 2025) can be targeted with promos, bundling, or minimum-purchase offers to lift order value.
-
-5. **Next steps for analysis.**
-   - Analyze by product category, store, and city.
-   - Segment customers by age and gender.
-   - Analyze by `transaction_status` to separate successful and failed transactions.
-   - Visualize daily trends in a dashboard (Metabase, Looker Studio, or Power BI).
+1. **Check why only about a third of transactions succeed.** Pending and Canceled make up 66% of rows. Break these down by payment and shipping method.
+2. **Review what differs on high-sales days,** such as March 7, before planning promotions.
+3. **Offer retention benefits to the most frequent customers** (`user_id` 22, 63, and 70).
+4. **Extend the analysis** by product category, store, city, age, and gender.
 
 ---
 
 ## Project Limitations
 
-- The `transaction_status` column appears in the ERD but is not carried into `stg_ecommerce_transaction` or `fact_table` in the current SQL script. The transaction status filter is also not applied, so all transactions are counted. Align the ERD and the script for consistency.
-- `dim_product` uses `SELECT DISTINCT` including `product_price`. If a product's price changes, its `product_id` may appear more than once. Primary keys are also not explicitly defined on the dimension tables.
-- Results only cover January 1 – March 28, 2025.
+- Results cover January 1 to March 28, 2025. The last day has only one successful transaction and may be incomplete.
+- With 1 to 14 successful transactions per day, daily comparisons are not strong evidence of a trend.
+- `dim_product` stores one price per product. A future price change would need price history.
 
 ---
 
